@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>נטע הסעות - כרטיס ביקור</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Assistant:wght@400;700;800&display=swap');
+
+        :root {
+            --card-w: 600px;
+            --card-h: 350px;
+        }
+
+        html, body {
+            height: 100%;
+        }
+
+        body {
+            font-family: 'Assistant', sans-serif;
+            background: radial-gradient(circle at 50% 30%, #3a3a3a 0%, #1a1a1a 70%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        /* Scene gives us the 3D perspective */
+        .scene {
+            perspective: 1600px;
+            width: var(--card-w);
+            height: var(--card-h);
+        }
+
+        /* The pivot wraps the card so mouse-tilt (set via JS var)
+           and the continuous spin animation don't fight each other. */
+        .pivot {
+            width: 100%;
+            height: 100%;
+            transform-style: preserve-3d;
+            transform: rotateX(var(--tiltX, 0deg)) rotateY(var(--tiltY, 0deg));
+            transition: transform 0.15s ease-out;
+        }
+
+        .card-3d {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            transform-style: preserve-3d;
+            animation: spin 14s linear infinite;
+            will-change: transform;
+        }
+
+        .scene:hover .card-3d {
+            animation-play-state: paused; /* pause spin while inspecting */
+        }
+
+        @keyframes spin {
+            from { transform: rotateY(0deg); }
+            to   { transform: rotateY(360deg); }
+        }
+
+        /* floating bob so the card feels alive */
+        .floater {
+            animation: bob 5s ease-in-out infinite;
+        }
+        @keyframes bob {
+            0%, 100% { transform: translateY(-12px); }
+            50%      { transform: translateY(12px); }
+        }
+
+        /* shared card-face look (was .card) */
+        .card {
+            width: 100%;
+            height: 100%;
+            background-color: #ffcc00; /* צהוב מונית */
+            border-radius: 5px;
+            box-shadow: 0 25px 45px rgba(0,0,0,0.55);
+            position: absolute;
+            top: 0;
+            left: 0;
+            overflow: hidden;
+            display: flex;
+            color: #111;
+            backface-visibility: hidden;
+            -webkit-backface-visibility: hidden;
+        }
+
+        /* front sits facing us, back is pre-rotated so it shows on the flip */
+        .front-card { transform: rotateY(0deg); }
+        .back-card  { transform: rotateY(180deg); }
+
+        /* טקסטורת נקודות שחורה לחלקים הכהים */
+        .dark-pattern {
+            background-color: #1a1a1a;
+            background-image: radial-gradient(#333 15%, transparent 16%), radial-gradient(#333 15%, transparent 16%);
+            background-size: 16px 16px;
+            background-position: 0 0, 8px 8px;
+        }
+
+        /* דפוס משבצות קלאסי שחור-צהוב */
+        .checkers {
+            width: 30px;
+            background-color: #ffcc00;
+            background-image:
+                linear-gradient(45deg, #111 25%, transparent 25%, transparent 75%, #111 75%, #111),
+                linear-gradient(45deg, #111 25%, transparent 25%, transparent 75%, #111 75%, #111);
+            background-position: 0 0, 15px 15px;
+            background-size: 30px 30px;
+        }
+
+        /* --- צד קדמי --- */
+        .front-card .side-panel {
+            width: 120px;
+            height: 100%;
+        }
+        .front-card .center-panel {
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            position: relative;
+        }
+
+        /* קונטיינר ללוגו (כובע + פנים) */
+        .avatar-container {
+            position: relative;
+            width: 150px;
+            height: 160px;
+            margin-bottom: 10px;
+        }
+
+        /* תמונת הפנים (Placeholder) */
+        .face-img {
+            width: 110px;
+            height: 110px;
+            border-radius: 50%; /* צורה עגולה */
+            object-fit: cover;
+            border: 4px solid #111;
+            position: absolute;
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: #f5d0b5; /* צבע גוף זמני אם אין תמונה */
+        }
+
+        /* תמונת הכובע (מונחת מעל) */
+        .hat-img {
+            width: 170px;
+            position: absolute;
+            top: -15px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 2;
+        }
+
+        h1 {
+            font-size: 55px;
+            font-weight: 800;
+            margin: 0;
+            letter-spacing: 2px;
+            color: #111;
+            line-height: 1;
+        }
+
+        .slogan {
+            font-size: 20px;
+            font-weight: 700;
+            margin-top: 5px;
+            color: #222;
+        }
+
+        /* --- צד אחורי --- */
+        .back-card {
+            flex-direction: column;
+        }
+
+        .back-top {
+            display: flex;
+            height: 250px;
+            padding: 30px;
+            box-sizing: border-box;
+        }
+
+        .back-bottom {
+            height: 100px;
+            width: 100%;
+        }
+
+        .back-checkers {
+            height: 20px;
+            width: 100%;
+            background-color: #ffcc00;
+            background-image:
+                linear-gradient(45deg, #111 25%, transparent 25%, transparent 75%, #111 75%, #111),
+                linear-gradient(45deg, #111 25%, transparent 25%, transparent 75%, #111 75%, #111);
+            background-position: 0 0, 10px 10px;
+            background-size: 20px 20px;
+        }
+
+        .back-left {
+            width: 40%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            border-left: 2px solid rgba(0,0,0,0.1);
+        }
+
+        .back-left h2 {
+            font-size: 38px;
+            margin: 10px 0 0 0;
+            line-height: 1;
+        }
+
+        .back-right {
+            width: 60%;
+            padding-right: 30px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        .services-list {
+            list-style: none;
+            padding: 0;
+            margin: 0 0 20px 0;
+        }
+
+        .services-list li {
+            font-size: 18px;
+            font-weight: 700;
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+        }
+
+        .services-list li::before {
+            content: '✔';
+            margin-left: 8px;
+            color: #111;
+        }
+
+        .contact-info {
+            font-size: 18px;
+            font-weight: 700;
+        }
+
+        .contact-item {
+            margin-bottom: 5px;
+        }
+
+        .hint {
+            position: fixed;
+            bottom: 18px;
+            left: 0;
+            right: 0;
+            text-align: center;
+            color: rgba(255,255,255,0.45);
+            font-family: 'Assistant', sans-serif;
+            font-size: 14px;
+            letter-spacing: 1px;
+            pointer-events: none;
+        }
+
+        @media (max-width: 640px) {
+            :root { --card-w: 92vw; --card-h: 53.6vw; }
+            h1 { font-size: 9vw; }
+        }
+
+        /* respect users who don't want motion */
+        @media (prefers-reduced-motion: reduce) {
+            .card-3d, .floater { animation: none; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="scene" id="scene">
+      <div class="floater">
+        <div class="pivot" id="pivot">
+          <div class="card-3d" id="card3d">
+
+            <!-- צד קדמי -->
+            <div class="card front-card">
+                <div class="side-panel dark-pattern"></div>
+                <div class="checkers"></div>
+
+                <div class="center-panel">
+                    <div class="avatar-container">
+                        <img src="face.png" alt="Face Placeholder" class="face-img" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'110\' height=\'110\'><rect width=\'110\' height=\'110\' fill=\'%23f5d0b5\'/></svg>'">
+                    </div>
+
+                    <h1>נטע הסעות</h1>
+                    <div class="slogan">חוזרים הביתה בראש שקט.</div>
+                </div>
+
+                <div class="checkers"></div>
+                <div class="side-panel dark-pattern"></div>
+            </div>
+
+            <!-- צד אחורי -->
+            <div class="card back-card">
+                <div class="back-top">
+                    <div class="back-left">
+                        <div class="avatar-container" style="transform: scale(0.6); margin-bottom: -20px; height: 100px;">
+                            <img src="face.png" alt="Face Placeholder" class="face-img" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'110\' height=\'110\'><rect width=\'110\' height=\'110\' fill=\'%23f5d0b5\'/></svg>'">
+                        </div>
+                        <h2>נטע הסעות</h2>
+                    </div>
+
+                    <div class="back-right">
+                        <ul class="services-list">
+                            <li>הסעות למסיבות מיקרוסופט</li>
+                            <li>שירות נהג תורן</li>
+                            <li>תיאום אוטובוסים לקבוצות</li>
+                        </ul>
+
+                        <div class="contact-info">
+                            <div class="contact-item">Alias: netabecker</div>
+                            <div class="contact-item">📞 052-340-4880</div>
+                            <div class="contact-item">✉️ netabecker@microsoft.com</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="back-checkers"></div>
+                <div class="back-bottom dark-pattern"></div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="hint">רחף עם העכבר כדי לעצור ולהטות · Hover to pause &amp; tilt</div>
+
+    <script>
+        // Mouse-driven parallax tilt. The spin lives on .card-3d (CSS keyframes);
+        // here we only nudge the parent .pivot so the two transforms compose
+        // instead of overwriting each other.
+        (function () {
+            var scene = document.getElementById('scene');
+            var pivot = document.getElementById('pivot');
+            var MAX = 18; // max tilt degrees
+
+            function onMove(e) {
+                var r = scene.getBoundingClientRect();
+                var px = (e.clientX - r.left) / r.width;   // 0..1
+                var py = (e.clientY - r.top) / r.height;   // 0..1
+                var tiltY = (px - 0.5) * 2 * MAX;          // left/right
+                var tiltX = -(py - 0.5) * 2 * MAX;         // up/down
+                pivot.style.setProperty('--tiltY', tiltY.toFixed(2) + 'deg');
+                pivot.style.setProperty('--tiltX', tiltX.toFixed(2) + 'deg');
+            }
+
+            function reset() {
+                pivot.style.setProperty('--tiltY', '0deg');
+                pivot.style.setProperty('--tiltX', '0deg');
+            }
+
+            scene.addEventListener('mousemove', onMove);
+            scene.addEventListener('mouseleave', reset);
+
+            // Touch support: drag to tilt
+            scene.addEventListener('touchmove', function (e) {
+                if (e.touches.length) onMove(e.touches[0]);
+            }, { passive: true });
+            scene.addEventListener('touchend', reset);
+        })();
+    </script>
+
+</body>
+</html>
