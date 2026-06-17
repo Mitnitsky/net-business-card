@@ -138,6 +138,9 @@
 
         /* floating bob so the card feels alive */
         .floater {
+            width: 100%;
+            height: 100%;
+            transform-style: preserve-3d;
             animation: bob 5s ease-in-out infinite;
         }
         @keyframes bob {
@@ -423,8 +426,8 @@
         </div>
         <canvas id="game-canvas"></canvas>
         <div class="game-overlay" id="g-overlay">
-            <h3>🚕 משחק המונית</h3>
-            <p>אסוף נוסעים 🧍 והימנע ממכוניות 🚗<br>הזז עם החצים ← →, גרירה או הטיה בנייד</p>
+            <h3>🚕 משחק המונית של נטע</h3>
+            <p>אסוף נוסעים 🧍 (דן / אלינה) והימנע ממכוניות 🚗<br>הזז עם החצים ← →, גרירה או הטיה בנייד</p>
             <button class="game-btn" id="g-start">התחל לנהוג</button>
         </div>
     </div>
@@ -525,11 +528,13 @@
                 livesEl.textContent = '❤'.repeat(state.lives) + '♡'.repeat(Math.max(0, 3 - state.lives));
             }
 
+            var PASS_NAMES = ['דן', 'אלינה'];
             function spawn() {
                 // 60% hazard car, 40% passenger
                 var lane = Math.floor(Math.random() * LANES);
                 var isPass = Math.random() < 0.4;
-                state.items.push({ lane: lane, y: -CAR_H, pass: isPass });
+                state.items.push({ lane: lane, y: -CAR_H, pass: isPass,
+                    name: isPass ? PASS_NAMES[Math.floor(Math.random() * PASS_NAMES.length)] : null });
             }
 
             function move(dir) {
@@ -574,21 +579,38 @@
             function drawCar(x, y, color, isTaxi) {
                 ctx.save();
                 ctx.translate(x, y);
-                // body
+                var w = CAR_W, h = CAR_H;
+                // wheels (poke out the sides) — drawn first, behind body
+                ctx.fillStyle = '#111';
+                roundRect(-w/2 - 2, -h*0.30, 4, h*0.20, 2); ctx.fill();
+                roundRect( w/2 - 2, -h*0.30, 4, h*0.20, 2); ctx.fill();
+                roundRect(-w/2 - 2,  h*0.12, 4, h*0.20, 2); ctx.fill();
+                roundRect( w/2 - 2,  h*0.12, 4, h*0.20, 2); ctx.fill();
+                // body — short hatchback (Yaris): rounded, slightly tapered nose
                 ctx.fillStyle = color;
-                roundRect(-CAR_W/2, -CAR_H/2, CAR_W, CAR_H, 7);
-                ctx.fill();
-                // windows
-                ctx.fillStyle = 'rgba(20,30,40,0.85)';
-                roundRect(-CAR_W/2 + 5, -CAR_H/2 + 7, CAR_W - 10, CAR_H * 0.28, 4); ctx.fill();
-                roundRect(-CAR_W/2 + 5, CAR_H/2 - CAR_H*0.28 - 7, CAR_W - 10, CAR_H * 0.28, 4); ctx.fill();
+                roundRect(-w/2, -h/2, w, h, w*0.28); ctx.fill();
+                // subtle shading down one side for volume
+                ctx.fillStyle = 'rgba(0,0,0,0.10)';
+                roundRect(w*0.18, -h/2, w*0.32, h, w*0.2); ctx.fill();
+                // windshield (front, raked) + rear window + roof between = cabin
+                ctx.fillStyle = 'rgba(20,30,40,0.88)';
+                roundRect(-w/2 + w*0.14, -h*0.34, w*0.72, h*0.20, 4); ctx.fill(); // windshield
+                roundRect(-w/2 + w*0.14,  h*0.16, w*0.72, h*0.18, 4); ctx.fill(); // rear window
+                // side windows strip (roof sides)
+                ctx.fillStyle = 'rgba(20,30,40,0.55)';
+                ctx.fillRect(-w/2 + w*0.12, -h*0.12, w*0.10, h*0.26);
+                ctx.fillRect( w/2 - w*0.22, -h*0.12, w*0.10, h*0.26);
+                // headlights at the nose (top = forward)
+                ctx.fillStyle = isTaxi ? '#fff7cc' : '#ffe9a8';
+                roundRect(-w/2 + 4, -h/2 + 3, w*0.22, h*0.05, 2); ctx.fill();
+                roundRect( w/2 - 4 - w*0.22, -h/2 + 3, w*0.22, h*0.05, 2); ctx.fill();
                 if (isTaxi) {
-                    // taxi sign + checker stripe
+                    // roof taxi sign + checker stripe down the door
                     ctx.fillStyle = '#111';
-                    ctx.fillRect(-CAR_W*0.18, -3, CAR_W*0.36, 6);
+                    ctx.fillRect(-w*0.16, -4, w*0.32, 8);
                     ctx.fillStyle = '#fff';
                     for (var i = 0; i < 6; i++) {
-                        if (i % 2 === 0) ctx.fillRect(-CAR_W*0.18 + i*CAR_W*0.06, -3, CAR_W*0.06, 3);
+                        if (i % 2 === 0) ctx.fillRect(-w*0.16 + i*w*0.053, -4, w*0.053, 4);
                     }
                 }
                 ctx.restore();
@@ -602,12 +624,21 @@
                 ctx.arcTo(x, y, x + w, y, r);
                 ctx.closePath();
             }
-            function drawPassenger(x, y) {
+            function drawPassenger(x, y, name) {
                 ctx.save();
                 ctx.translate(x, y);
                 ctx.fillStyle = '#ffcc00';
                 ctx.beginPath(); ctx.arc(0, -8, 9, 0, 7); ctx.fill();      // head
                 roundRect(-9, 0, 18, 22, 6); ctx.fill();                  // body
+                if (name) {
+                    ctx.font = '800 13px Assistant, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.lineWidth = 3;
+                    ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+                    ctx.strokeText(name, 0, -20);
+                    ctx.fillStyle = '#ffcc00';
+                    ctx.fillText(name, 0, -20);
+                }
                 ctx.restore();
             }
 
@@ -688,7 +719,7 @@
                 // items
                 for (var i = 0; i < state.items.length; i++) {
                     var it = state.items[i];
-                    if (it.pass) drawPassenger(laneX(it.lane), it.y);
+                    if (it.pass) drawPassenger(laneX(it.lane), it.y, it.name);
                     else drawCar(laneX(it.lane), it.y, '#d23b3b', false);
                 }
                 // player taxi
