@@ -8,8 +8,8 @@
         @import url('https://fonts.googleapis.com/css2?family=Assistant:wght@400;700;800&display=swap');
 
         :root {
-            --card-w: 600px;
-            --card-h: 350px;
+            --card-w: 500px;
+            --card-h: 292px;
         }
 
         html, body {
@@ -20,12 +20,86 @@
             font-family: 'Assistant', sans-serif;
             background: radial-gradient(circle at 50% 30%, #3a3a3a 0%, #1a1a1a 70%);
             display: flex;
-            justify-content: center;
-            align-items: center;
+            flex-direction: column;
             min-height: 100vh;
             margin: 0;
             overflow: hidden;
         }
+
+        /* top half holds the rotating card, centered */
+        .top-half {
+            height: 50vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-shrink: 0;
+        }
+
+        /* bottom half holds the taxi mini-game */
+        .game-half {
+            height: 50vh;
+            position: relative;
+            border-top: 4px solid #ffcc00;
+            background: #2b2b2b;
+            flex-shrink: 0;
+            overflow: hidden;
+        }
+        #game-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+        .game-ui {
+            position: absolute;
+            top: 10px;
+            left: 0; right: 0;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 18px;
+            font-family: 'Assistant', sans-serif;
+            font-weight: 800;
+            color: #ffcc00;
+            font-size: 20px;
+            pointer-events: none;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.6);
+            box-sizing: border-box;
+        }
+        .game-overlay {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 14px;
+            background: rgba(0,0,0,0.55);
+            color: #fff;
+            text-align: center;
+            font-family: 'Assistant', sans-serif;
+            z-index: 5;
+        }
+        .game-overlay h3 {
+            margin: 0;
+            font-size: 30px;
+            color: #ffcc00;
+            font-weight: 800;
+        }
+        .game-overlay p { margin: 0; font-size: 16px; max-width: 80%; }
+        .game-btn {
+            margin-top: 6px;
+            background: #ffcc00;
+            color: #111;
+            border: none;
+            border-radius: 6px;
+            padding: 12px 28px;
+            font-family: 'Assistant', sans-serif;
+            font-weight: 800;
+            font-size: 18px;
+            cursor: pointer;
+            box-shadow: 0 6px 14px rgba(0,0,0,0.4);
+        }
+        .game-btn:active { transform: translateY(2px); }
 
         /* Scene gives us the 3D perspective */
         .scene {
@@ -159,7 +233,7 @@
         }
 
         h1 {
-            font-size: 55px;
+            font-size: 46px;
             font-weight: 800;
             margin: 0;
             letter-spacing: 2px;
@@ -255,17 +329,18 @@
         }
 
         .hint {
-            position: fixed;
-            bottom: 18px;
+            position: absolute;
+            bottom: 8px;
             left: 0;
             right: 0;
             text-align: center;
             color: rgba(255,255,255,0.45);
             font-family: 'Assistant', sans-serif;
-            font-size: 14px;
+            font-size: 13px;
             letter-spacing: 1px;
             pointer-events: none;
         }
+        .top-half { position: relative; }
 
         @media (max-width: 640px) {
             :root { --card-w: 92vw; --card-h: 53.6vw; }
@@ -280,6 +355,7 @@
 </head>
 <body>
 
+    <div class="top-half">
     <div class="scene" id="scene">
       <div class="floater">
         <div class="pivot" id="pivot">
@@ -338,6 +414,20 @@
     </div>
 
     <div class="hint">רחף עם העכבר כדי לעצור ולהטות · Hover to pause &amp; tilt</div>
+    </div><!-- /top-half -->
+
+    <div class="game-half">
+        <div class="game-ui">
+            <span id="g-score">0 ₪</span>
+            <span id="g-lives">❤❤❤</span>
+        </div>
+        <canvas id="game-canvas"></canvas>
+        <div class="game-overlay" id="g-overlay">
+            <h3>🚕 משחק המונית</h3>
+            <p>אסוף נוסעים 🧍 והימנע ממכוניות 🚗<br>הזז עם החצים ← →, גרירה או הטיה בנייד</p>
+            <button class="game-btn" id="g-start">התחל לנהוג</button>
+        </div>
+    </div>
 
     <script>
         // Mouse-driven parallax tilt. The spin lives on .card-3d (CSS keyframes);
@@ -371,6 +461,258 @@
                 if (e.touches.length) onMove(e.touches[0]);
             }, { passive: true });
             scene.addEventListener('touchend', reset);
+        })();
+    </script>
+
+    <script>
+        // ---- Taxi mini-game ----------------------------------------------
+        // Top-down 4-lane road. Player taxi at bottom, swerves between lanes.
+        // Yellow passengers = points, other cars = hazards. 3 lives.
+        (function () {
+            var canvas = document.getElementById('game-canvas');
+            var ctx = canvas.getContext('2d');
+            var overlay = document.getElementById('g-overlay');
+            var startBtn = document.getElementById('g-start');
+            var scoreEl = document.getElementById('g-score');
+            var livesEl = document.getElementById('g-lives');
+
+            var W = 0, H = 0, dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+            function resize() {
+                var r = canvas.getBoundingClientRect();
+                W = r.width; H = r.height;
+                canvas.width = W * dpr;
+                canvas.height = H * dpr;
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            }
+            window.addEventListener('resize', resize);
+            resize();
+
+            var LANES = 4;
+            function laneX(i) {
+                var roadW = Math.min(W * 0.8, 520);
+                var x0 = (W - roadW) / 2;
+                return x0 + roadW * (i + 0.5) / LANES;
+            }
+            function roadBounds() {
+                var roadW = Math.min(W * 0.8, 520);
+                return { left: (W - roadW) / 2, right: (W + roadW) / 2, w: roadW };
+            }
+
+            var state = {
+                running: false, score: 0, lives: 3,
+                lane: 1.5,          // float lane position for smooth slide
+                targetLane: 1,      // integer target
+                items: [], dash: 0, speed: 200, spawnT: 0, t0: 0,
+            };
+
+            var CAR_W = 0, CAR_H = 0;
+            function sizeCar() {
+                CAR_W = Math.min(roadBounds().w / LANES * 0.7, 54);
+                CAR_H = CAR_W * 1.7;
+            }
+
+            function reset() {
+                sizeCar();
+                state.running = true; state.score = 0; state.lives = 3;
+                state.lane = 1.5; state.targetLane = 1;
+                state.items = []; state.speed = 200; state.spawnT = 0;
+                updateUI();
+            }
+
+            function updateUI() {
+                scoreEl.textContent = Math.floor(state.score) + ' ₪';
+                livesEl.textContent = '❤'.repeat(state.lives) + '♡'.repeat(Math.max(0, 3 - state.lives));
+            }
+
+            function spawn() {
+                // 60% hazard car, 40% passenger
+                var lane = Math.floor(Math.random() * LANES);
+                var isPass = Math.random() < 0.4;
+                state.items.push({ lane: lane, y: -CAR_H, pass: isPass });
+            }
+
+            function move(dir) {
+                state.targetLane = Math.max(0, Math.min(LANES - 1, state.targetLane + dir));
+            }
+            function moveTo(lane) {
+                state.targetLane = Math.max(0, Math.min(LANES - 1, lane));
+            }
+
+            // input
+            document.addEventListener('keydown', function (e) {
+                if (!state.running) return;
+                if (e.key === 'ArrowLeft')  { move(-1); e.preventDefault(); }
+                if (e.key === 'ArrowRight') { move(1);  e.preventDefault(); }
+            });
+            function pointerLane(clientX) {
+                var r = canvas.getBoundingClientRect();
+                var x = clientX - r.left;
+                var rb = roadBounds();
+                var rel = (x - rb.left) / rb.w;
+                moveTo(Math.floor(rel * LANES));
+            }
+            canvas.addEventListener('mousemove', function (e) {
+                if (state.running && (e.buttons & 1)) pointerLane(e.clientX);
+            });
+            canvas.addEventListener('mousedown', function (e) {
+                if (state.running) pointerLane(e.clientX);
+            });
+            canvas.addEventListener('touchstart', function (e) {
+                if (state.running && e.touches.length) { pointerLane(e.touches[0].clientX); }
+            }, { passive: true });
+            canvas.addEventListener('touchmove', function (e) {
+                if (state.running && e.touches.length) { pointerLane(e.touches[0].clientX); e.preventDefault(); }
+            }, { passive: false });
+            // device tilt on mobile
+            window.addEventListener('deviceorientation', function (e) {
+                if (!state.running || e.gamma == null) return;
+                var g = Math.max(-25, Math.min(25, e.gamma));
+                state.targetLane = Math.round((g + 25) / 50 * (LANES - 1));
+            });
+
+            function drawCar(x, y, color, isTaxi) {
+                ctx.save();
+                ctx.translate(x, y);
+                // body
+                ctx.fillStyle = color;
+                roundRect(-CAR_W/2, -CAR_H/2, CAR_W, CAR_H, 7);
+                ctx.fill();
+                // windows
+                ctx.fillStyle = 'rgba(20,30,40,0.85)';
+                roundRect(-CAR_W/2 + 5, -CAR_H/2 + 7, CAR_W - 10, CAR_H * 0.28, 4); ctx.fill();
+                roundRect(-CAR_W/2 + 5, CAR_H/2 - CAR_H*0.28 - 7, CAR_W - 10, CAR_H * 0.28, 4); ctx.fill();
+                if (isTaxi) {
+                    // taxi sign + checker stripe
+                    ctx.fillStyle = '#111';
+                    ctx.fillRect(-CAR_W*0.18, -3, CAR_W*0.36, 6);
+                    ctx.fillStyle = '#fff';
+                    for (var i = 0; i < 6; i++) {
+                        if (i % 2 === 0) ctx.fillRect(-CAR_W*0.18 + i*CAR_W*0.06, -3, CAR_W*0.06, 3);
+                    }
+                }
+                ctx.restore();
+            }
+            function roundRect(x, y, w, h, r) {
+                ctx.beginPath();
+                ctx.moveTo(x + r, y);
+                ctx.arcTo(x + w, y, x + w, y + h, r);
+                ctx.arcTo(x + w, y + h, x, y + h, r);
+                ctx.arcTo(x, y + h, x, y, r);
+                ctx.arcTo(x, y, x + w, y, r);
+                ctx.closePath();
+            }
+            function drawPassenger(x, y) {
+                ctx.save();
+                ctx.translate(x, y);
+                ctx.fillStyle = '#ffcc00';
+                ctx.beginPath(); ctx.arc(0, -8, 9, 0, 7); ctx.fill();      // head
+                roundRect(-9, 0, 18, 22, 6); ctx.fill();                  // body
+                ctx.restore();
+            }
+
+            var last = 0;
+            function loop(ts) {
+                if (!state.t0) state.t0 = ts;
+                var dt = Math.min(0.05, (ts - last) / 1000 || 0);
+                last = ts;
+                if (state.running) update(dt);
+                render();
+                requestAnimationFrame(loop);
+            }
+
+            function update(dt) {
+                state.speed += dt * 6;                  // ramp difficulty
+                state.dash = (state.dash + state.speed * dt) % 40;
+                // slide lane toward target
+                state.lane += (state.targetLane - state.lane) * Math.min(1, dt * 12);
+
+                state.spawnT -= dt;
+                if (state.spawnT <= 0) {
+                    spawn();
+                    state.spawnT = Math.max(0.45, 1.1 - state.speed / 600);
+                }
+
+                var px = laneX(state.lane), py = H - CAR_H * 0.7;
+                for (var i = state.items.length - 1; i >= 0; i--) {
+                    var it = state.items[i];
+                    it.y += state.speed * dt;
+                    var ix = laneX(it.lane);
+                    // collision check (axis-aligned, generous)
+                    if (Math.abs(ix - px) < CAR_W * 0.8 && Math.abs(it.y - py) < CAR_H * 0.8) {
+                        if (it.pass) {
+                            state.score += 25;
+                        } else {
+                            state.lives--;
+                            if (state.lives <= 0) return gameOver();
+                        }
+                        state.items.splice(i, 1);
+                        updateUI();
+                        continue;
+                    }
+                    if (it.y > H + CAR_H) {
+                        if (it.pass) { /* missed passenger, no penalty */ }
+                        state.items.splice(i, 1);
+                    }
+                }
+                // passive fare for distance
+                state.score += dt * 4;
+                updateUI();
+            }
+
+            function render() {
+                ctx.clearRect(0, 0, W, H);
+                var rb = roadBounds();
+                // grass
+                ctx.fillStyle = '#2b2b2b';
+                ctx.fillRect(0, 0, W, H);
+                // road
+                ctx.fillStyle = '#3a3a3a';
+                ctx.fillRect(rb.left, 0, rb.w, H);
+                // edges
+                ctx.fillStyle = '#ffcc00';
+                ctx.fillRect(rb.left - 3, 0, 4, H);
+                ctx.fillRect(rb.right - 1, 0, 4, H);
+                // lane dashes
+                ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+                ctx.lineWidth = 3;
+                ctx.setLineDash([20, 20]);
+                for (var l = 1; l < LANES; l++) {
+                    var x = rb.left + rb.w * l / LANES;
+                    ctx.beginPath();
+                    ctx.lineDashOffset = -state.dash;
+                    ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+                }
+                ctx.setLineDash([]);
+
+                // items
+                for (var i = 0; i < state.items.length; i++) {
+                    var it = state.items[i];
+                    if (it.pass) drawPassenger(laneX(it.lane), it.y);
+                    else drawCar(laneX(it.lane), it.y, '#d23b3b', false);
+                }
+                // player taxi
+                if (state.running || state.lives > 0)
+                    drawCar(laneX(state.lane), H - CAR_H * 0.7, '#ffcc00', true);
+            }
+
+            function gameOver() {
+                state.running = false;
+                overlay.style.display = 'flex';
+                overlay.innerHTML =
+                    '<h3>נגמרה הנסיעה!</h3>' +
+                    '<p>הרווחת <b>' + Math.floor(state.score) + ' ₪</b><br>נטע הסעות — חוזרים הביתה בראש שקט.</p>' +
+                    '<button class="game-btn" id="g-restart">נסיעה חדשה</button>';
+                document.getElementById('g-restart').addEventListener('click', startGame);
+            }
+
+            function startGame() {
+                overlay.style.display = 'none';
+                reset();
+            }
+            startBtn.addEventListener('click', startGame);
+
+            requestAnimationFrame(loop);
         })();
     </script>
 
